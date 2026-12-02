@@ -1,0 +1,5 @@
+*.local.yaml
+*.local.yml
+*.pem
+*.key
+.env*

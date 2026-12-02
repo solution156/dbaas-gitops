@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dbaas-dev-control-plane
+  namespace: argocd
+spec:
+  project: dbaas-dev
+  source:
+    repoURL: https://github.com/solution156/dbaas-control-plane.git
+    targetRevision: REPLACE_WITH_VERIFIED_CONTROL_PLANE_COMMIT
+    path: charts/dbaas-control-plane
+    helm:
+      valuesObject:
+        image: registry.example.invalid/dbaas/control-plane@sha256:REPLACE_WITH_APPROVED_DIGEST
+        api:
+          dbSecret: dbaas-api-db
+          tlsSecret: dbaas-api-tls
+          issuer: https://idp.example.invalid
+          audience: dbaas-api
+        worker:
+          dbSecret: dbaas-worker-db
+          clusterId: REPLACE_WITH_METADATA_CLUSTER_UUID
+          namespaces: [dbaas-dev-databases]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dbaas-dev-control
+  # Manual sync until a dev destination and artifact identities are verified.
+  syncPolicy:
+    syncOptions: [FailOnSharedResource=true]

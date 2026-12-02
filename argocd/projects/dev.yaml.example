@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dbaas-dev
+  namespace: argocd
+spec:
+  sourceRepos: [https://github.com/solution156/dbaas-control-plane.git]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: dbaas-dev-control
+    - server: https://kubernetes.default.svc
+      namespace: dbaas-dev-databases
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: '', kind: ServiceAccount}
+    - {group: '', kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}

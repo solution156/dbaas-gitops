@@ -93,7 +93,7 @@ def objs(c):
         # SSA for large CRDs, no client-side last-applied annotation. No auto/prune/delete finalizer.
         opts = ["FailOnSharedResource=true"]
         if name == "crds":
-            opts.extend(["ServerSideApply=true", "DisableClientSideApplyMigration=true", "ClientSideApplyMigration=false"])
+            opts.extend(["ServerSideApply=true", "ClientSideApplyMigration=false"])
         out[name] = {"apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
             "metadata": meta(name), "spec": {"project": f"{PREFIX}-{project}", "source": source,
             "destination": {"server": IN_CLUSTER, "namespace": namespace}, "syncPolicy": {"syncOptions": opts}}}

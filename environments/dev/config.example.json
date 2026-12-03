@@ -1,0 +1,21 @@
+{
+  "gitlab": {
+    "runtime": {"url": "", "sha": ""},
+    "addons": {"url": "", "sha": ""},
+    "backend": {"url": "", "sha": ""}
+  },
+  "argocd_namespace": "",
+  "operator_namespace": "",
+  "smoke_namespace": "",
+  "project_namespace": "",
+  "backend_namespace": "",
+  "cluster_domain": "",
+  "cluster_id": "",
+  "harbor": "",
+  "pull_secret": "",
+  "storage_class": "",
+  "backend_image": "",
+  "client_image": "",
+  "api": {"issuer": "", "audience": "", "db_secret": "", "tls_secret": "", "oidc_ca_secret": ""},
+  "worker_db_secret": ""
+}

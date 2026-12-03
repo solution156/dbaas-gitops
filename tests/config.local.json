@@ -1,0 +1,14 @@
+{
+  "gitlab": {
+    "runtime":{"url":"https://git.invalid/dev/kubeblocks-runtime.git","sha":"1111111111111111111111111111111111111111"},
+    "addons":{"url":"https://git.invalid/dev/kubeblocks-addons.git","sha":"2222222222222222222222222222222222222222"},
+    "backend":{"url":"https://git.invalid/dev/dbaas-control-plane.git","sha":"3333333333333333333333333333333333333333"}
+  },
+  "argocd_namespace":"argocd", "operator_namespace":"kb-system", "smoke_namespace":"kb-smoke",
+  "project_namespace":"dbaas-project", "backend_namespace":"dbaas-backend", "cluster_domain":"cluster.local",
+  "cluster_id":"12345678-1234-4234-8234-123456789abc", "harbor":"harbor.invalid", "pull_secret":"harbor-read",
+  "storage_class":"test-only", "backend_image":"harbor.invalid/dev/api@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "client_image":"harbor.invalid/dev/client@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "api":{"issuer":"https://idp.invalid/dev", "audience":"api-dev", "db_secret":"api-db", "tls_secret":"api-tls", "oidc_ca_secret":"oidc-ca"},
+  "worker_db_secret":"worker-db"
+}

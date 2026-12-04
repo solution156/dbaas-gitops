@@ -1,0 +1,60 @@
+name: dbaas-identity-dev
+services:
+  server:
+    image: ${AK_HARBOR_REPOSITORY:?internal repository}@sha256:${AK_IMAGE_SHA256:?approved
+      manifest digest}
+    pull_policy: never
+    command: server
+    environment: &id001
+      AUTHENTIK_SECRET_KEY: file:///run/secrets/identity_key
+      AUTHENTIK_POSTGRESQL__HOST: ${AK_DB_HOST:?dedicated identity DB hostname}
+      AUTHENTIK_POSTGRESQL__NAME: ${AK_DB_NAME:?identity database}
+      AUTHENTIK_POSTGRESQL__USER: ${AK_DB_ROLE:?identity role}
+      AUTHENTIK_POSTGRESQL__PASSWORD: file:///run/secrets/db_password
+      AUTHENTIK_POSTGRESQL__SSLMODE: verify-full
+      AUTHENTIK_POSTGRESQL__SSLROOTCERT: /run/secrets/db_ca
+      PGSSLROOTCERT: /run/secrets/db_ca
+      AUTHENTIK_ERROR_REPORTING__ENABLED: 'false'
+      AUTHENTIK_DISABLE_UPDATE_CHECK: 'true'
+      AUTHENTIK_DISABLE_STARTUP_ANALYTICS: 'true'
+      AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS: ${AK_PROXY_CIDR:?trusted reverse proxy
+        CIDR}
+    volumes:
+    - identity_data:/data
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    cap_drop:
+    - ALL
+    secrets:
+    - identity_key
+    - db_password
+    - db_ca
+    ports:
+    - 127.0.0.1:9000:9000
+  worker:
+    image: ${AK_HARBOR_REPOSITORY:?internal repository}@sha256:${AK_IMAGE_SHA256:?approved
+      manifest digest}
+    pull_policy: never
+    command: worker
+    environment: *id001
+    volumes:
+    - identity_data:/data
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    cap_drop:
+    - ALL
+    secrets:
+    - identity_key
+    - db_password
+    - db_ca
+volumes:
+  identity_data: {}
+secrets:
+  identity_key:
+    file: ${AK_KEY_FILE:?protected local file path}
+  db_password:
+    file: ${AK_DB_PASSWORD_FILE:?protected local file path}
+  db_ca:
+    file: ${AK_DB_CA_FILE:?protected local file path}

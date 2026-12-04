@@ -2,7 +2,13 @@
 # Read-only preflight. Storage / CNI / pulls still need the active probe in the runbook.
 set -euo pipefail
 : "${DEV_CONTEXT:?Select the approved Talos sandbox context}"
-: "${ARGO_NS:?}" "${KB_NS:?}" "${SMOKE_NS:?}" "${PROJECT_NS:?}" "${BACKEND_NS:?}" "${STORAGE_CLASS:?}"
+: "${ARGO_NS:?}" "${KB_NS:?}" "${SMOKE_NS:?}" "${STORAGE_CLASS:?}" "${PULL_SECRET:?}"
+namespaces=("$KB_NS" "$SMOKE_NS")
+if (( $# == 0 )); then
+  namespaces+=("${PROJECT_NS:?}" "${BACKEND_NS:?}")
+elif [[ $# != 1 || $1 != --runtime-only ]]; then
+  printf '%s\n' 'Usage: check-cluster.sh [--runtime-only]' >&2; exit 2
+fi
 k() { kubectl --context "$DEV_CONTEXT" "$@"; }
 k config get-contexts "$DEV_CONTEXT"
 k version -o json | jq -e '.serverVersion.gitVersion'
@@ -11,7 +17,7 @@ k get nodes -o json | jq -e '
   | if all(.[]; any(.status.conditions[]; .type=="Ready" and .status=="True"))
     then map({node:.metadata.name,os:.status.nodeInfo.osImage,arch:.status.nodeInfo.architecture,kubelet:.status.nodeInfo.kubeletVersion,taints:(.spec.taints // [])})
     else error("node not Ready") end'
-for ns in "$KB_NS" "$SMOKE_NS" "$PROJECT_NS" "$BACKEND_NS"; do
+for ns in "${namespaces[@]}"; do
   k get ns "$ns" -o json | jq -e '{namespace:.metadata.name, admission:(.metadata.labels // {} | with_entries(select(.key|startswith("pod-security.kubernetes.io/"))))}'
   k -n "$ns" get secret "${PULL_SECRET:?}" -o jsonpath='{.type}' | grep -qxF 'kubernetes.io/dockerconfigjson'
 done

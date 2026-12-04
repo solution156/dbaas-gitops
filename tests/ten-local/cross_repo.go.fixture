@@ -1,0 +1,43 @@
+// Loaded only by the offline split-source fixture via go test -overlay.
+package integration_test
+
+import (
+ "bytes"
+ "encoding/json"
+ "io"
+ "net/http"
+ "net/http/httptest"
+ "os"
+ "os/exec"
+ "reflect"
+ "strings"
+ "testing"
+ "time"
+ "github.com/jackc/pgx/v5/pgxpool"
+ "github.com/solution156/dbaas-control-plane/internal/core"
+ "github.com/solution156/dbaas-control-plane/internal/httpapi"
+ sdk "github.com/solution156/dbaas-control-plane/workercontract"
+ adapter "dbaas.local/cluster-worker/adapter"
+)
+
+func TestSplitPGFlow(t *testing.T) {
+ if os.Getenv("DBAAS_TEST_VARIANT")!="wp2_fresh" { t.Skip("project 004 seeded only in fresh database") }
+ ctx:=t.Context()
+ open:=func(env,role string)*pgxpool.Pool { db,err:=pgxpool.New(ctx,os.Getenv(env));if err!=nil{t.Fatal("fixture open")};t.Cleanup(db.Close);var name,user string;if err=db.QueryRow(ctx,"select current_database(),current_user").Scan(&name,&user);err!=nil||name!="wp2_fresh"||user!=role{t.Fatal("fixture scope")};return db }
+ api:=core.Store{DB:open("DBAAS_TEST_API_DSN","dbaas_api")};ws:=sdk.Bind(open("DBAAS_TEST_WORKER_DSN","dbaas_worker"));server:=httptest.NewServer(httpapi.New(api,fixtureAuth{},api.DB.Ping));defer server.Close()
+ const project="10000000-0000-4000-8000-000000000004"; const offering="postgresql-dev@1"; path:="/v1/projects/"+project
+ request:=func(method,suffix,actor,body string,want int) []byte { t.Helper();r,err:=http.NewRequestWithContext(ctx,method,server.URL+path+suffix,strings.NewReader(body));if err!=nil{t.Fatal(err)};r.Header.Set("Authorization","Bearer "+actor);r.Header.Set("Content-Type","application/json");r.Header.Set("Idempotency-Key","ten-repos");res,err:=server.Client().Do(r);if err!=nil{t.Fatal(err)};defer res.Body.Close();if res.StatusCode!=want{t.Fatalf("%s %s got %d want %d",method,suffix,res.StatusCode,want)};b,err:=io.ReadAll(res.Body);if err!=nil{t.Fatal(err)};return b }
+ js:=func(env,phase string,extra ...string)[]byte {t.Helper(); args:=append([]string{os.Getenv(env),server.URL,phase,project,offering},extra...);cmd:=exec.CommandContext(ctx,"node",args...);b,err:=cmd.CombinedOutput();if err!=nil{t.Fatalf("UI fixture %s/%s: %v: %s",env,phase,err,b)};return b}
+ grant:="/offerings/"+offering;request("PUT",grant,"member","",404)
+ if os.Getenv("TEN_ADMIN_JS")!="" {js("TEN_ADMIN_JS","grant")} else {request("PUT",grant,"admin","",204)}
+ var op core.Operation;var reply []byte
+ if os.Getenv("TEN_PORTAL_JS")!="" {reply=js("TEN_PORTAL_JS","create")} else {reply=request("POST","/instances","member",`{"name":"split-pg","offering":"postgresql-dev@1"}`,202)}
+ if err:=json.Unmarshal(reply,&op);err!=nil||!sdk.ValidID(op.ID)||!sdk.ValidID(op.InstanceID){t.Fatal("invalid create response")}
+ j,err:=ws.Claim(ctx,"20000000-0000-4000-8000-000000000004",time.Minute);if err!=nil||j.ID!=op.ID||j.InstanceID!=op.InstanceID||j.Kind!="CREATE"{t.Fatal("worker claim",err)}
+ parse:=func(b []byte)any{var x any;if err:=json.Unmarshal(b,&x);err!=nil{t.Fatal(err)};return x};spec,err:=os.ReadFile(os.Getenv("DBAAS_FIXTURE_SPEC_FILE"));if err!=nil||!reflect.DeepEqual(parse(spec),parse(j.Spec)){t.Fatal("job spec != catalog artifact")}
+ kube:=httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter,r *http.Request){
+  rw.Header().Set("Content-Type","application/json");collection:="/apis/apps.kubeblocks.io/v1/namespaces/"+j.Namespace+"/clusters";if r.Method=="GET"&&r.URL.Path==collection+"/"+j.ResourceName{rw.WriteHeader(404);return};if r.Method!="POST"||r.URL.Path!=collection{http.Error(rw,"unexpected request",405);return};var obj map[string]any;if err:=json.NewDecoder(r.Body).Decode(&obj);err!=nil{http.Error(rw,"bad JSON",400);return};md:=obj["metadata"].(map[string]any);s:=obj["spec"].(map[string]any);component:=s["componentSpecs"].([]any)[0].(map[string]any);ref:=component["issuer"].(map[string]any)["secretRef"].(map[string]any);if component["tls"]!=true||ref["name"]!=j.ResourceName+"-tls"||ref["namespace"]!=j.Namespace||s["x-dbaas-tls"]!=nil||s["terminationPolicy"]!="DoNotTerminate"{t.Error("non-portable tenant intent")};md["uid"]="local-split";md["generation"]=1;obj["status"]=map[string]any{"phase":"Running","observedGeneration":1};rw.WriteHeader(201);json.NewEncoder(rw).Encode(obj)
+ }));defer kube.Close();client:=adapter.Client{BaseURL:kube.URL,HTTP:kube.Client(),Token:func()(string,error){return "fixture",nil}};obs,err:=client.Ensure(ctx,j);if err!=nil||!obs.Ready{t.Fatal("split adapter",err)};if err=ws.Record(ctx,j,obs);err!=nil{t.Fatal("worker record",err)}
+ request("GET","/instances/"+op.InstanceID,"outsider","",404);v:=request("GET","/instances/"+op.InstanceID,"member","",200);if !bytes.Contains(v,[]byte(`"operator_ready"`))||!bytes.Contains(v,[]byte(`"not_tested"`)){t.Fatal("unexpected observed state")};if os.Getenv("TEN_PORTAL_JS")!=""{js("TEN_PORTAL_JS","track",op.ID,op.InstanceID)}
+ t.Log("catalog = claimed spec; PG role-scoped grant/create/claim → split adapter with TLS runtime fixture → record → scoped instance")
+}

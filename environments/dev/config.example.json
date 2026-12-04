@@ -17,5 +17,6 @@
   "backend_image": "",
   "client_image": "",
   "api": {"issuer": "", "audience": "", "db_secret": "", "tls_secret": "", "oidc_ca_secret": ""},
+  "tenant_ca_configmap": "",
   "worker_db_secret": ""
 }

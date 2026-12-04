@@ -8,7 +8,7 @@ import tempfile
 
 import yaml
 
-from dev import COMPONENT, VERSION, load, objs, smoke
+from dev import COMPONENT, VERSION, load, objs, smoke, runtime_only, watched
 
 
 def docs(s):
@@ -18,7 +18,12 @@ def docs(s):
 def check(c, root, kube_version, fixture=False):
     apps = objs(c)
     namespaces, cluster_scope, seen, refs = {}, {}, set(), set()
-    names = dict(runtime="kubeblocks-runtime", addons="kubeblocks-addons", backend="dbaas-control-plane")
+    names = dict(runtime="kubeblocks-runtime", addons="kubeblocks-addons")
+    stages = [("crds", "runtime"), ("operator", "runtime"), ("postgresql", "addons")]
+    if not runtime_only(c):
+        names["backend"] = "dbaas-control-plane"
+        stages.append(("backend", "backend"))
+    assert set(apps) == {key for key, _ in stages} | {"project-runtime"} | ({"project-backend"} if "backend" in names else set())
     if not fixture:
         for repo, name in names.items():
             checkout = root / name
@@ -39,7 +44,7 @@ def check(c, root, kube_version, fixture=False):
     assert smoke(c)["spec"]["componentSpecs"][0]["componentDef"] == COMPONENT
     builtin_cluster = {"ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition"}
     forbidden = {"Cluster", "StorageProvider", "ActionSet", "BackupPolicyTemplate", "Addon", "Secret", "Job"}
-    for key, repo in [("crds", "runtime"), ("operator", "runtime"), ("postgresql", "addons"), ("backend", "backend")]:
+    for key, repo in stages:
         app = apps[key]
         spec = app["spec"]
         assert "automated" not in spec["syncPolicy"] and "finalizers" not in app["metadata"]
@@ -89,14 +94,16 @@ def check(c, root, kube_version, fixture=False):
                 assert ps["imagePullSecrets"] == [{"name": c["pull_secret"]}]
                 if key == "operator":
                     args = ps["containers"][0]["args"]
-                    assert "--extensions=false" in args and f'--managed-namespaces={c["smoke_namespace"]},{c["project_namespace"]}' in args
+                    assert "--extensions=false" in args and f"--managed-namespaces={watched(c)}" in args
             if k == "ConfigMap":
                 assert len(json.dumps(obj).encode()) < 256 * 1024, f"client-side apply oversized: {ident}"
         print(f"{key}: {len(objects)} resources")
     assert namespaces["component"] == COMPONENT
     upstream = json.loads((pathlib.Path(__file__).resolve().parents[1] / "environments/dev/upstream-images.json").read_text())
     expected = {c["harbor"] + "/" + ref.split("/", 1)[1] for ref in upstream}
-    assert refs == expected | {c["backend_image"]}, f"unexpected/missing refs: {refs ^ (expected | {c['backend_image']})}"
+    if not runtime_only(c):
+        expected.add(c["backend_image"])
+    assert refs == expected, f"unexpected/missing refs: {refs ^ expected}"
     return sorted(refs | {c["client_image"]})
 
 

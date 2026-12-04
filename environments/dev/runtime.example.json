@@ -1,0 +1,23 @@
+{
+  "profile": "runtime",
+  "gitlab": {
+    "runtime": {
+      "url": "",
+      "sha": ""
+    },
+    "addons": {
+      "url": "",
+      "sha": ""
+    }
+  },
+  "argocd_namespace": "",
+  "operator_namespace": "",
+  "smoke_namespace": "",
+  "cluster_domain": "",
+  "harbor": "",
+  "pull_secret": "",
+  "storage_class": "",
+  "client_image": "",
+  "smoke_tls_secret": "",
+  "smoke_ca_configmap": ""
+}

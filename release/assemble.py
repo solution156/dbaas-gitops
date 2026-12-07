@@ -4,6 +4,7 @@ import argparse,gzip,hashlib,io,json,os,pathlib,re,shutil,subprocess,sys,tarfile
 from qualify import sha,load
 from importlib.util import spec_from_file_location,module_from_spec
 from pin_images import pin
+from review_inputs import copy_review_inputs
 from urllib.parse import urlsplit
 HERE=pathlib.Path(__file__).resolve().parent;_spec=spec_from_file_location('site_dev',HERE.parent/'scripts/dev.py');assert _spec and _spec.loader;_dev=module_from_spec(_spec);_spec.loader.exec_module(_dev);site,objs=_dev.load,_dev.objs
 P=pathlib.Path
@@ -93,7 +94,9 @@ def oci(out,chart,layer):
         h=digest(data);(blob/h).write_bytes(data);return {'mediaType':media,'digest':'sha256:'+h,'size':len(data)}
     media='application/vnd.oci.image.manifest.v1+json';cfg=desc('application/vnd.cncf.helm.config.v1+json',canonical(chart));content=desc('application/vnd.cncf.helm.chart.content.v1.tar+gzip',layer);manifest=desc(media,canonical({'schemaVersion':2,'mediaType':media,'config':cfg,'layers':[content]}));manifest['annotations']={'org.opencontainers.image.ref.name':str(chart['version'])};write(out/'index.json',{'schemaVersion':2,'manifests':[manifest]});write(out/'oci-layout',{'imageLayoutVersion':'1.0.0'});return {'manifest':manifest['digest'],'layer':content['digest']}
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('config',type=P);p.add_argument('checkouts',type=P);p.add_argument('out',type=P);p.add_argument('--kube-version',required=True);p.add_argument('--api-version',action='append',default=[]);p.add_argument('--identity-image');p.add_argument('--upstream-manifests',type=P,help='directory of raw source manifests named <sha256>.json');p.add_argument('--review',action='store_true');p.add_argument('--delivery-sha');a=p.parse_args();os.umask(0o077);cfg=site(a.config);out=a.out.resolve();root=a.checkouts.resolve();repos={k:root/n for k,n in NAMES.items()};api_versions=sorted(set(a.api_version))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('config',type=P);p.add_argument('checkouts',type=P);p.add_argument('out',type=P);p.add_argument('--kube-version',required=True);p.add_argument('--api-version',action='append',default=[]);p.add_argument('--identity-image');p.add_argument('--upstream-manifests',type=P,help='directory of raw source manifests named <sha256>.json');p.add_argument('--review',action='store_true');p.add_argument('--review-inputs',type=P,help='explicit local inputs for review only');p.add_argument('--delivery-sha');a=p.parse_args()
+    if a.review_inputs and not a.review:raise ValueError('review-only inputs are forbidden for candidate mode')
+    os.umask(0o077);cfg=site(a.config);out=a.out.resolve();root=a.checkouts.resolve();repos={k:(root/n).resolve() for k,n in NAMES.items()};api_versions=sorted(set(a.api_version))
     if not cfg.get('api',{}).get('authentik') or not cfg.get('tenant_ca_configmap'):raise ValueError('full Authentik/TLS site inputs required')
     if any(out==q or q in out.parents for q in repos.values()) or repos['delivery']!=HERE.parent:raise ValueError('use intended delivery checkout and an external output')
     harbor=cfg['harbor'];unresolved={};replacements={}
@@ -142,13 +145,16 @@ def main():
     copy(repos['runtime']/'deploy/crd-release/kubeblocks_crds.yaml',out/'crds/release.yaml');crds=list(yaml.safe_load_all((out/'crds/release.yaml').read_text()));
     crds=[o for o in crds if o];crd_hash=sha(out/'crds/release.yaml')
     if len(crds)!=28 or crd_hash!='95dab292d5e9c55547bae1eeddbc7ac66e9e823b36b9026f62860ef0be354885':raise ValueError('unreviewed CRD release')
-    copy_web(repos['backend'],out/'backend')
+    review_inputs=copy_review_inputs(a.review_inputs,out) if a.review_inputs else None
+    if not review_inputs:copy_web(repos['backend'],out/'backend')
     for owner,patterns in [('backend',['migrations/*.sql','api/openapi/v1.yaml','go.mod','go.sum','ops/*.py','ops/*.sql','scripts/attest-connection.sql','scripts/talos-dev-register.sql','docs/architecture/wp3-token-profile.md']),('delivery',['identity/*.yaml','identity/*.py','release/*.py','docs/OWNER-RUNBOOK.md','docs/TALOS-DEV.md','docs/RELEASE.md','scripts/*.py','scripts/check-*.sh','environments/dev/*.example.json','environments/dev/upstream-images.json']),('runtime',['LICENSE','NOTICE']),('addons',['LICENSE'])]:
         for pattern in patterns:
             for f in repos[owner].glob(pattern):copy(f,out/owner/f.relative_to(repos[owner]))
     if not (out/'delivery/docs/OWNER-RUNBOOK.md').is_file():raise ValueError('owner runbook required')
     write(out/'license-inventory.json',{'runtime':['runtime/LICENSE','runtime/NOTICE'],'addons':['addons/LICENSE'],'product':'site distribution authorization required; do not infer from repository visibility','thirdParty':'require licenseReview for each OCI subject and review Go/JS/identity dependencies'})
-    bom={'format':'dbaas-bundle/v1','mode':'review' if a.review else 'candidate','sources':sources,'images':lock,'charts':charts,'crds':{'path':'crds/release.yaml','count':len(crds),'sha256':crd_hash},'kubeVersion':a.kube_version,'extraAPIVersions':api_versions,'helm':call(['helm','version','--short']).decode().strip(),'python':sys.version.split()[0],'pyyaml':yaml.__version__,'zlib':zlib.ZLIB_RUNTIME_VERSION,'configSHA256':sha(a.config),'protection':'supervised-logical-only','files':{str(f.relative_to(out)):sha(f) for f in sorted(out.rglob('*')) if f.is_file()}};write(out/'bom.json',bom);print('BOM',sha(out/'bom.json'),'mode',bom['mode'],'charts',len(charts),'image pins',len(lock),'unresolved',len(unresolved),'CRDs',len(crds),'files',len(bom['files']))
+    bom={'format':'dbaas-bundle/v1','mode':'review' if a.review else 'candidate','sources':sources,'images':lock,'charts':charts,'crds':{'path':'crds/release.yaml','count':len(crds),'sha256':crd_hash},'kubeVersion':a.kube_version,'extraAPIVersions':api_versions,'helm':call(['helm','version','--short']).decode().strip(),'python':sys.version.split()[0],'pyyaml':yaml.__version__,'zlib':zlib.ZLIB_RUNTIME_VERSION,'configSHA256':sha(a.config),'protection':'supervised-logical-only','files':{str(f.relative_to(out)):sha(f) for f in sorted(out.rglob('*')) if f.is_file()}}
+    if review_inputs:bom['reviewInputs']=review_inputs
+    write(out/'bom.json',bom);print('BOM',sha(out/'bom.json'),'mode',bom['mode'],'charts',len(charts),'image pins',len(lock),'unresolved',len(unresolved),'CRDs',len(crds),'files',len(bom['files']))
 if __name__=='__main__':
     try:main()
     except (ValueError,KeyError,TypeError,OSError,subprocess.CalledProcessError) as e:sys.exit('Assembly refused: '+str(e))

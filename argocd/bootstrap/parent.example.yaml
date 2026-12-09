@@ -1,0 +1,19 @@
+# EXAMPLE ONLY: replace repository/branch and approve bootstrap; never apply unchanged.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dbaas-dev-parent
+  namespace: argocd
+spec:
+  project: dbaas-bootstrap
+  source:
+    repoURL: https://git.example.invalid/group/dbaas-gitops.git
+    targetRevision: REPLACE_WITH_APPROVED_GITOPS_BRANCH
+    path: argocd/apps/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions:
+      - Prune=false
+      - FailOnSharedResource=true

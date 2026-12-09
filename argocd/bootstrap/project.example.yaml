@@ -1,0 +1,15 @@
+# EXAMPLE ONLY: bootstrap project requires owner validation; not applied by CI.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dbaas-bootstrap
+  namespace: argocd
+spec:
+  sourceRepos: ['https://git.example.invalid/group/dbaas-gitops.git']
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: argoproj.io, kind: Application}
+    - {group: argoproj.io, kind: AppProject}

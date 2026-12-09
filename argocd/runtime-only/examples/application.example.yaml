@@ -1,0 +1,26 @@
+# EXAMPLE ONLY — BLOCKED until approved OCI chart/version, Git SHA, site Argo
+# version, exact values and project RBAC have been verified. No auto-sync.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dbaas-runtime-dev
+  namespace: REPLACE_ARGO_NAMESPACE
+spec:
+  project: dbaas-runtime-dev
+  sources:
+    - repoURL: REPLACE_APPROVED_HELM_REGISTRY
+      chart: dbaas-platform
+      targetRevision: REPLACE_IMMUTABLE_APPROVED_CHART_VERSION
+      helm:
+        releaseName: platform
+        valueFiles: [$values/environments/dev/runtime-values.yaml]
+    - repoURL: REPLACE_APPROVED_GITOPS_REPOSITORY
+      targetRevision: REPLACE_APPROVED_GIT_COMMIT_SHA
+      ref: values
+  destination:
+    server: REPLACE_APPROVED_API_SERVER
+    namespace: dbaas-system
+  syncPolicy:
+    syncOptions:
+      - Prune=false
+      - FailOnSharedResource=true

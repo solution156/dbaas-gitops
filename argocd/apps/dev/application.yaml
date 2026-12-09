@@ -1,0 +1,89 @@
+# FIXTURE ONLY: synthetic pins and invalid registry; never apply.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dbaas-dev-pilot
+  namespace: argocd
+  annotations:
+    release.dbaas.invalid/chart-sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+spec:
+  project: dbaas-pilot
+  source:
+    repoURL: registry.invalid/example
+    chart: dbaas-platform
+    targetRevision: 0.1.0
+    helm:
+      valuesObject:
+        features:
+          operator: true
+          postgresql: true
+          api: true
+          worker: true
+        kubeblocks:
+          image:
+            registry: registry.invalid
+            repository: example/kubeblocks
+            tag: 1.0.2@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            tools:
+              repository: example/kubeblocks-tools
+              ref: registry.invalid/example/kubeblocks-tools@sha256:5555555555555555555555555555555555555555555555555555555555555555
+            operatorRef: registry.invalid/example/kubeblocks@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          dataProtection:
+            image:
+              registry: registry.invalid
+              repository: example/dataprotection
+              tag: 1.0.2@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              datasafed:
+                repository: example/datasafed
+                tag: 0.2.3@sha256:4444444444444444444444444444444444444444444444444444444444444444
+          autoInstalledAddons: []
+        controlPlane:
+          image: registry.invalid/example/api@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          api:
+            dbSecret: api-db
+            tlsSecret: api-tls
+            issuer: https://issuer.invalid
+            audience: portal
+          worker:
+            enabled: false
+        clusterWorker:
+          image: registry.invalid/example/worker@sha256:c2d72bd61d4fcbd030b09350e4738743fb6819e342b982aa50276dd18d67e799
+          dbSecret: worker-db
+          clusterId: 20000000-0000-4000-8000-000000000031
+          namespaces:
+          - tenant-one
+        postgresql:
+          backupAssets:
+            enabled: false
+          image:
+            registry: registry.invalid
+            repository: example/spilo
+            init:
+              repository: example/spilo-init
+              tag: 0.2@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+            dbctl:
+              repository: example/dbctl
+              tag: 0.2@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+          metrics:
+            image:
+              repository: example/exporter
+              tag: 0.15@sha256:1111111111111111111111111111111111111111111111111111111111111111
+          pgbouncer:
+            image:
+              repository: example/pgbouncer
+              tag: 1.19@sha256:2222222222222222222222222222222222222222222222222222222222222222
+          versions:
+          - major: '17'
+            componentDef: postgresql-17
+            serviceVersion: 17.5.0
+            minors:
+            - version: 17.5.0
+              tag: 17.5@sha256:3333333333333333333333333333333333333333333333333333333333333333
+              isDefault: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dbaas-system
+  syncPolicy:
+    syncOptions:
+    - Prune=false
+    - FailOnSharedResource=true

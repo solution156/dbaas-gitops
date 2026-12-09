@@ -1,0 +1,20 @@
+# FIXTURE ONLY: exact RBAC and destinations must be approved at the site.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dbaas-pilot
+  namespace: argocd
+spec:
+  sourceRepos: [registry.invalid/example]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: dbaas-system
+    - server: https://kubernetes.default.svc
+      namespace: tenant-one
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: '', kind: ServiceAccount}
+    - {group: '', kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}

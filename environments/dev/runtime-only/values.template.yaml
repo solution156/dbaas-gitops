@@ -1,0 +1,32 @@
+# INCOMPLETE INSTALL INPUT — BLOCKED until approved mirror refs and BOM are supplied.
+# No credentials belong here. Replace empty values in an environment-owned copy.
+features: {operator: true, postgresql: true, api: false, worker: false}
+kubeblocks:
+  autoInstalledAddons: []
+  addonController: {enabled: false}
+  image:
+    operatorRef: "" # approved mirror/operator@sha256:<digest>
+    tools:
+      ref: "" # approved mirror/tools@sha256:<digest>
+  dataProtection:
+    enabled: false
+postgresql:
+  # Backup assets stay outside this local scope; do not claim backup readiness.
+  backupAssets: {enabled: false}
+  image:
+    registry: ""
+    repository: ""
+    init: {repository: "", tag: ""}
+    dbctl: {repository: "", tag: ""}
+  metrics:
+    image: {repository: "", tag: ""}
+  pgbouncer:
+    image: {repository: "", tag: ""}
+  versions:
+    - major: "17"
+      componentDef: postgresql-17
+      serviceVersion: "17.5.0"
+      minors:
+        - version: "17.5.0"
+          tag: "" # tag@sha256:<digest>
+          isDefault: true

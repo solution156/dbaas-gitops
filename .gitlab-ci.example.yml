@@ -1,0 +1,19 @@
+# EXAMPLE ONLY; not an active GitLab pipeline. Do not rename/enable before
+# the site runner, signature verification, receipt source and CAS are approved.
+stages: [verify, update]
+
+fixture-check:
+  stage: verify
+  image: "$DBAAS_GITOPS_QA_IMAGE"
+  script:
+    - python3 -B -m unittest discover -s tests -p 'test_release_update_fixture.py' -v
+
+update-dev:
+  stage: update
+  image: "$DBAAS_GITOPS_QA_IMAGE"
+  rules:
+    - when: never
+  script:
+    - |
+      echo "BLOCKED: verified platform receipt, server-side CAS and bootstrap approval are required"
+      exit 1

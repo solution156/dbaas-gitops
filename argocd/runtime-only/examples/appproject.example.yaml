@@ -1,0 +1,17 @@
+# EXAMPLE ONLY — BLOCKED. Fill in a separate approved GitOps commit; never apply unchanged.
+# Empty clusterResourceWhitelist deliberately prevents the required operator
+# resources until an owner grants and reviews the exact rendered kinds.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dbaas-runtime-dev
+  namespace: REPLACE_ARGO_NAMESPACE
+spec:
+  sourceRepos:
+    - REPLACE_APPROVED_HELM_REGISTRY
+    - REPLACE_APPROVED_GITOPS_REPOSITORY
+  destinations:
+    - server: REPLACE_APPROVED_API_SERVER
+      namespace: dbaas-system
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: []
